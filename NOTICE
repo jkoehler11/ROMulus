@@ -15,7 +15,7 @@ plugin.json) that adds actions which open a URL, and panels that show data an
 external source answers about a game — for example, what emulator runs it well
 on a given handheld. Plugins declare their own settings, which the server
 validates and stores beside the manifest. There is a curated index of plugins
-(jkoehler11/romm-plugins) that an administrator can browse and install from.
+(jkoehler11/romulus-plugins) that an administrator can browse and install from.
 
 No plugin runs code on the server. A plugin can only cause the server to read a
 URL the plugin supplied, and only a public one.
@@ -68,6 +68,8 @@ Dates
  2026-11-22  Forked from rommapp/romm at master.
  2026-11-24  Plugin system, store, panels, settings and translations.
  2026-11-25  Branding: the fork's name, mark and links; container log tags.
+ 2026-11-29  Platform play: a manifest may start a platform, and the play
+             marker on every platform surface counts plugin answers.
 
 Upstream
 --------
