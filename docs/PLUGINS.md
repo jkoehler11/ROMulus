@@ -96,10 +96,13 @@ A slot is one place in ROMulus that renders whatever plugins declare for it, so 
 | --------------- | --------------------------------------------------------------------- |
 | `game.details`  | The action row on a game, beside Play and Download. The default.      |
 | `game.play`     | A way to start the game, offered in the Play menu next to ROMulus's own. |
+| `platform.play` | A way to start a platform, on the platform's play marker and in its header. |
 | `app.nav`       | An entry in the Settings navigation.                                  |
 | `settings.page` | A row on Settings, Plugins.                                           |
 
 A slot the UI does not render would be a button nobody can press, so an unknown one drops the action and logs it. `"play": true` from before slots existed still means `game.play`.
+
+A `platform.play` action speaks about a platform rather than a game: its URL is filled from the platform (`{platform_slug}`, `{platform_name}`; the game placeholders come out empty), and the `platforms` list says which platforms it is offered on. A platform carrying one reads as playable through that plugin on the platforms index, in the list view and in the platform header, with the plugin's name in the marker's tooltip next to the in-browser and streaming answers, and the action opens from the marker and from the platform header's action row.
 
 ### Settings
 

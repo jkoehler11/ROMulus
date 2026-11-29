@@ -15,14 +15,43 @@ export interface PluginAction extends PluginActionSchema {
   href: string;
 }
 
-/** Fill a manifest's URL template with the rom the button was pressed on.
+/** Fill a manifest's URL template with a set of values.
  *
  * Every value is encoded: a game called `Sonic & Knuckles` must not turn the
- * query string into a second parameter for whatever accepts the URL.
+ * query string into a second parameter for whatever accepts the URL. A
+ * `{setting.<key>}` is left verbatim, because a stored address carries its own
+ * `&` and `#`.
+ *
+ * Args:
+ *   template: The manifest's `url`, placeholders unexpanded.
+ *   values: What the surface contributes, by placeholder name.
+ *   settings: The plugin's saved values.
+ *
+ * Returns:
+ *   string: The URL to open.
+ */
+export function expandValues(
+  template: string,
+  values: Record<string, string>,
+  settings: Record<string, unknown> = {},
+): string {
+  return template.replace(
+    /\{(setting\.)?([a-z_]+)\}/g,
+    (match, isSetting: string | undefined, key: string) => {
+      if (!isSetting) return encodeURIComponent(values[key] ?? "");
+      const value = settings[key];
+      if (value === undefined || value === null) return "";
+      return String(value as string | number | boolean);
+    },
+  );
+}
+
+/** Fill a manifest's URL template with the rom the button was pressed on.
  *
  * Args:
  *   template: The manifest's `url`, placeholders unexpanded.
  *   rom: The rom the action is offered on.
+ *   settings: The plugin's saved values.
  *
  * Returns:
  *   string: The URL to open.
@@ -32,24 +61,16 @@ export function expandPluginUrl(
   rom: SimpleRom | null,
   settings: Record<string, unknown> = {},
 ): string {
-  const values: Record<string, string> = {
-    rom_id: rom ? String(rom.id) : "",
-    rom_name: rom?.name ?? "",
-    platform_slug: rom?.platform_slug ?? "",
-    platform_name: rom?.platform_display_name ?? "",
-    file_name: rom ? (getSoleRomFile(rom)?.file_name ?? "") : "",
-  };
-  // {setting.<key>} is what the plugin asked its user for. Whole-value use is
-  // left unencoded so a URL fragment or query a plugin stores stays as it was
-  // written; a placeholder inside a longer value is encoded like the rest.
-  return template.replace(
-    /\{(setting\.)?([a-z_]+)\}/g,
-    (match, isSetting: string | undefined, key: string) => {
-      if (!isSetting) return encodeURIComponent(values[key] ?? "");
-      const value = settings[key];
-      if (value === undefined || value === null) return "";
-      return String(value);
+  return expandValues(
+    template,
+    {
+      rom_id: rom ? String(rom.id) : "",
+      rom_name: rom?.name ?? "",
+      platform_slug: rom?.platform_slug ?? "",
+      platform_name: rom?.platform_display_name ?? "",
+      file_name: rom ? (getSoleRomFile(rom)?.file_name ?? "") : "",
     },
+    settings,
   );
 }
 
@@ -92,26 +113,52 @@ export function gateOpen(
   return settings[enabledBy] !== false;
 }
 
-/** Whether an action's platform list covers this rom. An empty list is every
- *  platform, and either slug a platform is known by counts.
+/** The two slugs a platform is known by. A rom carries both; a platform
+ *  surface passes the pair it has. */
+export interface PlatformSlugs {
+  platform_slug?: string | null;
+  platform_fs_slug?: string | null;
+}
+
+/** Whether an action's platform list covers this platform. An empty list is
+ *  every platform, and either slug a platform is known by counts.
  *
  * Args:
  *   platforms: The manifest's slugs.
- *   rom: The rom the action is offered on.
+ *   platform: The platform the action would be offered on.
  *
  * Returns:
- *   boolean: True when the action belongs on this rom.
+ *   boolean: True when the action belongs on this platform.
  */
 export function offersPlatform(
   platforms: string[],
-  rom: SimpleRom | null,
+  platform: PlatformSlugs | null,
 ): boolean {
   if (!platforms?.length) return true;
-  if (!rom) return false;
-  const slugs = [rom.platform_slug, rom.platform_fs_slug]
+  if (!platform) return false;
+  const slugs = [platform.platform_slug, platform.platform_fs_slug]
     .filter((slug): slug is string => Boolean(slug))
     .map((slug) => slug.toLowerCase());
   return platforms.some((platform) => slugs.includes(platform.toLowerCase()));
+}
+
+/** Hand a URL to the browser, which hands a custom scheme to the OS.
+ *
+ * Args:
+ *   href: The expanded URL.
+ *   open: `same-tab` replaces this page; anything else opens a new one.
+ */
+export function openPluginHref(
+  href: string,
+  open: "new-tab" | "same-tab" = "new-tab",
+): void {
+  const safe = safeHref(href);
+  if (!safe) return;
+  if (open === "same-tab") {
+    window.location.assign(safe);
+    return;
+  }
+  window.open(safe, "_blank", "noopener,noreferrer");
 }
 
 /** The plugin actions offered on one rom, and the way to open them.
@@ -163,13 +210,7 @@ export function usePluginActions(getRom: () => SimpleRom | null | undefined): {
    *   action: The action whose URL to open.
    */
   function open(action: PluginAction): void {
-    const href = safeHref(action.href);
-    if (!href) return;
-    if (action.open === "same-tab") {
-      window.location.assign(href);
-      return;
-    }
-    window.open(href, "_blank", "noopener,noreferrer");
+    openPluginHref(action.href, action.open);
   }
 
   return { actions, playActions, forSlot, open };

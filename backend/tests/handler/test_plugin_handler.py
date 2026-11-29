@@ -234,6 +234,18 @@ def test_a_legacy_play_flag_means_the_play_slot(shelf):
     assert list_plugins()[0].actions[0].slot == "game.play"
 
 
+def test_a_platform_level_play_action_is_kept(shelf):
+    data = manifest("arcade")
+    data["actions"][0]["slot"] = "platform.play"
+    data["actions"][0]["url"] = "rommarcade://open?platform={platform_slug}"
+    write_plugin(shelf, "arcade", data)
+
+    action = list_plugins()[0].actions[0]
+
+    assert action.slot == "platform.play"
+    assert action.url == "rommarcade://open?platform={platform_slug}"
+
+
 @pytest.mark.parametrize("slot", ["game.sidebar", "", 7])
 def test_an_unknown_slot_drops_the_action(shelf, slot):
     data = manifest("nowhere")

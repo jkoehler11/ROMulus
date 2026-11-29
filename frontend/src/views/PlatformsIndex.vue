@@ -70,7 +70,7 @@ const phase = useLoadingPhase(
 const { groupBy, layout } = useGalleryMode();
 useGalleryViewModeUrl();
 const searchTerm = useTileSearchUrl();
-const { isPlayable, isStreamable, isNativeSupported } =
+const { isPlayable, isStreamable, isNativeSupported, getPlugins, pluginNames } =
   usePlatformPlayableChecker();
 
 // Empty (0-game) platforms are leftovers: rows whose folder vanished from
@@ -101,22 +101,35 @@ useGridNav(gridRoot, { cellSelector: ".plat-tile" });
 // read this map so the column, the badge on the tile, and the playable
 // bucket all agree on a single source of truth. "Playable" here means by
 // any means: in this tab through EmulatorJS or Ruffle, on a configured
-// streaming container, or in a local emulator when the desktop shell is
-// there to launch one -- a platform with no in-browser core at all, PS2
-// being the example, is playable inside the shell and has to sort as such.
+// streaming container, in a local emulator when the desktop shell is
+// there to launch one, or through a plugin that starts the platform --
+// a platform with no in-browser core at all, PS2 being the example, is
+// playable inside the shell and has to sort as such.
 const PLAY_MODES = ["browser", "stream", "native"] as const;
 type PlayMode = (typeof PLAY_MODES)[number];
+/** A plugin's answer is `plugin:<id>`, because the label is its own name. */
+const PLUGIN_MODE_PREFIX = "plugin:";
 
 const playModesById = computed(() => {
   const playableFn = isPlayable.value;
   const streamableFn = isStreamable.value;
   const nativeFn = isNativeSupported.value;
-  const map = new Map<number | string, PlayMode[]>();
+  const pluginsFn = getPlugins.value;
+  const map = new Map<number | string, string[]>();
   for (const p of allPlatforms.value) {
-    const modes: PlayMode[] = [];
+    const modes: string[] = [];
     if (playableFn(p.slug)) modes.push("browser");
     if (streamableFn(p.slug)) modes.push("stream");
     if (nativeFn(p.slug)) modes.push("native");
+    for (const provider of pluginsFn({
+      slug: p.slug,
+      fsSlug: p.fs_slug,
+      name: p.display_name,
+    })) {
+      if (provider.pluginId && !modes.includes(`plugin:${provider.pluginId}`)) {
+        modes.push(`plugin:${provider.pluginId}`);
+      }
+    }
     map.set(p.id, modes);
   }
   return map;
@@ -378,6 +391,11 @@ function facetLabel(key: PlatformFacetKey, value: string): string {
     case "family":
       return familyNames.value.get(value) ?? value;
     case "play":
+      if (value.startsWith(PLUGIN_MODE_PREFIX)) {
+        return (
+          pluginNames.value.get(value.slice(PLUGIN_MODE_PREFIX.length)) ?? value
+        );
+      }
       return Object.hasOwn(PLAY_MODE_LABEL_KEYS, value)
         ? t(PLAY_MODE_LABEL_KEYS[value as PlayMode])
         : value;
@@ -386,9 +404,13 @@ function facetLabel(key: PlatformFacetKey, value: string): string {
 
 const byNumericValue = (a: FacetOption, b: FacetOption) =>
   Number(a.value) - Number(b.value);
-const byPlayModeOrder = (a: FacetOption, b: FacetOption) =>
-  PLAY_MODES.indexOf(a.value as PlayMode) -
-  PLAY_MODES.indexOf(b.value as PlayMode);
+const byPlayModeOrder = (a: FacetOption, b: FacetOption) => {
+  const rank = (value: string) => {
+    const at = PLAY_MODES.indexOf(value as PlayMode);
+    return at === -1 ? PLAY_MODES.length : at;
+  };
+  return rank(a.value) - rank(b.value) || a.label.localeCompare(b.label);
+};
 
 const FACET_META: Record<
   PlatformFacetKey,

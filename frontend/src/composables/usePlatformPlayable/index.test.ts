@@ -3,6 +3,7 @@ import {
   playTooltip,
   usePlatformPlayable,
   usePlatformPlayableChecker,
+  type PlatformPlayProvider,
 } from "./index";
 
 // Controllable stubs. Each test builds a fresh composable after setting these,
@@ -64,6 +65,19 @@ vi.mock("@/stores/streaming", () => ({
     },
   }),
 }));
+// The plugin shelf a test fills before it builds the composable.
+const pluginShelf: {
+  plugins: unknown[];
+  values: Record<string, Record<string, unknown>>;
+} = { plugins: [], values: {} };
+vi.mock("@/stores/plugins", () => ({
+  usePluginStore: () => ({
+    get plugins() {
+      return pluginShelf.plugins;
+    },
+    settingsFor: (id: string) => pluginShelf.values[id] ?? {},
+  }),
+}));
 // storeToRefs would reject the plain objects above; the composable only needs
 // the `.value` handle it hands back.
 vi.mock("pinia", async (importOriginal) => {
@@ -76,6 +90,7 @@ vi.mock("@/composables/useCan", () => ({
 vi.mock("@/locales", () => ({
   default: {
     global: {
+      locale: { value: "en" },
       t: (key: string, params?: Record<string, unknown>) =>
         params ? `${key}:${JSON.stringify(params)}` : key,
     },
@@ -93,33 +108,65 @@ beforeEach(() => {
   streamContainers.clear();
   streamingEnabled.value = true;
   canPlayInBrowser.value = true;
+  pluginShelf.plugins = [];
+  pluginShelf.values = {};
 });
+
+/** A manifest action in the slot a platform marker reads. */
+function platformPlugin(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "rommarcade",
+    name: "RomMArcade",
+    actions: [
+      {
+        id: "platform",
+        label: "Play in RomMArcade",
+        icon: "mdi-gamepad-variant",
+        url: "rommarcade://open?platform={platform_slug}&name={platform_name}",
+        slot: "platform.play",
+        ...overrides,
+      },
+    ],
+  };
+}
+
+const GBA = { slug: "gba", fsSlug: "gba", name: "Game Boy Advance" };
+
+const provider = (
+  kind: PlatformPlayProvider["kind"],
+  label: string,
+  emulator: PlatformPlayProvider["emulator"] = null,
+): PlatformPlayProvider => ({ kind, label, emulator });
 
 describe("usePlatformPlayable", () => {
   it("resolves browser-only as browser", () => {
     ejsSlugs.add("snes");
-    const { mode, playable } = usePlatformPlayable(() => "snes");
+    const { mode, playable } = usePlatformPlayable(() => ({ slug: "snes" }));
     expect(mode.value).toBe("browser");
     expect(playable.value).toBe(true);
   });
 
   it("resolves PICO-8 as a browser player", () => {
     pico8Slugs.add("pico");
-    const { mode, emulator } = usePlatformPlayable(() => "pico");
+    const { mode, emulator } = usePlatformPlayable(() => ({ slug: "pico" }));
     expect(mode.value).toBe("browser");
     expect(emulator.value).toBe("pico8");
   });
 
   it("resolves EasyRPG as a browser player", () => {
     easyRpgSlugs.add("rpg-maker");
-    const { mode, emulator } = usePlatformPlayable(() => "rpg-maker");
+    const { mode, emulator } = usePlatformPlayable(() => ({
+      slug: "rpg-maker",
+    }));
     expect(mode.value).toBe("browser");
     expect(emulator.value).toBe("easyrpg");
   });
 
   it("resolves streaming-only as stream and carries the container label", () => {
     streamContainers.set("ps2", { label: "PCSX2", emulator: "pcsx2" });
-    const { mode, playable, streamLabel } = usePlatformPlayable(() => "ps2");
+    const { mode, playable, streamLabel } = usePlatformPlayable(() => ({
+      slug: "ps2",
+    }));
     expect(mode.value).toBe("stream");
     expect(playable.value).toBe(false);
     expect(streamLabel.value).toBe("PCSX2");
@@ -128,25 +175,26 @@ describe("usePlatformPlayable", () => {
   it("resolves both when the platform runs in browser and streams", () => {
     ejsSlugs.add("snes");
     streamContainers.set("snes", { label: "RetroArch", emulator: "retroarch" });
-    const { mode } = usePlatformPlayable(() => "snes");
+    const { mode } = usePlatformPlayable(() => ({ slug: "snes" }));
     expect(mode.value).toBe("both");
   });
 
   it("resolves neither as null", () => {
-    const { mode } = usePlatformPlayable(() => "xbox");
+    const { mode, providers } = usePlatformPlayable(() => ({ slug: "xbox" }));
     expect(mode.value).toBeNull();
+    expect(providers.value).toEqual([]);
   });
 
   it("falls back to the emulator name when the container has no label", () => {
     streamContainers.set("xbox", { label: "", emulator: "xemu" });
-    const { streamLabel } = usePlatformPlayable(() => "xbox");
+    const { streamLabel } = usePlatformPlayable(() => ({ slug: "xbox" }));
     expect(streamLabel.value).toBe("xemu");
   });
 
   it("reports nothing streamable when streaming is disabled", () => {
     streamingEnabled.value = false;
     streamContainers.set("ps2", { label: "PCSX2", emulator: "pcsx2" });
-    const { mode, streamLabel } = usePlatformPlayable(() => "ps2");
+    const { mode, streamLabel } = usePlatformPlayable(() => ({ slug: "ps2" }));
     expect(streamLabel.value).toBeNull();
     expect(mode.value).toBeNull();
   });
@@ -158,10 +206,69 @@ describe("usePlatformPlayable", () => {
       label: "DuckStation",
       emulator: "duckstation",
     });
-    const { mode, emulator, playable } = usePlatformPlayable(() => "psx");
+    const { mode, emulator, playable } = usePlatformPlayable(() => ({
+      slug: "psx",
+    }));
     expect(emulator.value).toBeNull();
     expect(playable.value).toBe(false);
     expect(mode.value).toBe("stream");
+  });
+
+  it("answers a plugin that can start the platform", () => {
+    pluginShelf.plugins = [platformPlugin()];
+    const { providers } = usePlatformPlayable(() => GBA);
+
+    expect(providers.value).toEqual([
+      {
+        kind: "plugin",
+        label: "RomMArcade",
+        pluginId: "rommarcade",
+        icon: "mdi-gamepad-variant",
+        href: "rommarcade://open?platform=gba&name=Game%20Boy%20Advance",
+        open: "new-tab",
+        action: "Play in RomMArcade",
+      },
+    ]);
+  });
+
+  it("lists the plugin beside the browser player", () => {
+    ejsSlugs.add("gba");
+    pluginShelf.plugins = [platformPlugin()];
+    const { providers } = usePlatformPlayable(() => GBA);
+
+    expect(providers.value.map((p) => p.kind)).toEqual(["browser", "plugin"]);
+  });
+
+  it("keeps a platform action off a platform it does not name", () => {
+    pluginShelf.plugins = [platformPlugin({ platforms: ["ngc"] })];
+    const { providers } = usePlatformPlayable(() => GBA);
+
+    expect(providers.value).toEqual([]);
+  });
+
+  it("matches the filesystem slug a manifest may name instead", () => {
+    pluginShelf.plugins = [platformPlugin({ platforms: ["gameboyadvance"] })];
+    const { providers } = usePlatformPlayable(() => ({
+      slug: "gba",
+      fsSlug: "gameboyadvance",
+    }));
+
+    expect(providers.value).toHaveLength(1);
+  });
+
+  it("drops a platform action whose switch is off", () => {
+    pluginShelf.plugins = [platformPlugin({ enabled_by: "enabled" })];
+    pluginShelf.values = { rommarcade: { enabled: false } };
+    const { providers } = usePlatformPlayable(() => GBA);
+
+    expect(providers.value).toEqual([]);
+  });
+
+  it("ignores an action that belongs on a game", () => {
+    pluginShelf.plugins = [platformPlugin({ slot: "game.play" })];
+    const { providers } = usePlatformPlayable(() => GBA);
+
+    expect(providers.value).toEqual([]);
   });
 });
 
@@ -189,7 +296,7 @@ describe("usePlatformPlayableChecker", () => {
     // reactive one, so a slug that disagrees between them shows a badge the
     // grouping contradicts.
     for (const slug of ["ps2", "snes"]) {
-      const { mode } = usePlatformPlayable(() => slug);
+      const { mode } = usePlatformPlayable(() => ({ slug }));
       expect(isStreamable.value(slug)).toBe(
         mode.value === "stream" || mode.value === "both",
       );
@@ -212,37 +319,99 @@ describe("usePlatformPlayableChecker", () => {
     expect(isPlayable.value("snes")).toBe(false);
     expect(getEmulator.value("snes")).toBeNull();
   });
+
+  it("hands a plugin answer to the platforms filter", () => {
+    pluginShelf.plugins = [platformPlugin()];
+    const { getPlugins, pluginNames } = usePlatformPlayableChecker();
+
+    expect(getPlugins.value(GBA).map((p) => p.pluginId)).toEqual([
+      "rommarcade",
+    ]);
+    expect(pluginNames.value.get("rommarcade")).toBe("RomMArcade");
+  });
 });
 
 describe("playTooltip", () => {
   it("names the browser engine", () => {
-    expect(playTooltip("browser", "ruffle", null)).toBe(
+    expect(playTooltip([provider("browser", "Ruffle", "ruffle")])).toBe(
       "platform.playable-browser-ruffle",
     );
-    expect(playTooltip("browser", "dosbox", null)).toBe(
+    expect(playTooltip([provider("browser", "DOSBox", "dosbox")])).toBe(
       "platform.playable-browser-dosbox",
     );
-    expect(playTooltip("browser", "pico8", null)).toBe(
+    expect(playTooltip([provider("browser", "PICO-8", "pico8")])).toBe(
       "platform.playable-browser-pico8",
     );
-    expect(playTooltip("browser", "easyrpg", null)).toBe(
+    expect(playTooltip([provider("browser", "EasyRPG", "easyrpg")])).toBe(
       "platform.playable-browser-easyrpg",
     );
-    expect(playTooltip("browser", "emulatorjs", null)).toBe(
+    expect(playTooltip([provider("browser", "EmulatorJS", "emulatorjs")])).toBe(
       "platform.playable-browser-emulatorjs",
     );
   });
 
   it("interpolates the container label for the streaming modes", () => {
-    expect(playTooltip("stream", null, "PCSX2")).toBe(
+    expect(playTooltip([provider("stream", "PCSX2")])).toBe(
       'platform.playable-stream:{"label":"PCSX2"}',
     );
-    expect(playTooltip("both", "emulatorjs", "RetroArch")).toBe(
-      'platform.playable-both:{"label":"RetroArch"}',
-    );
+    expect(
+      playTooltip([
+        provider("browser", "EmulatorJS", "emulatorjs"),
+        provider("stream", "RetroArch"),
+      ]),
+    ).toBe('platform.playable-both:{"label":"RetroArch"}');
   });
 
   it("has a message for a platform with no way to play", () => {
-    expect(playTooltip(null, null, null)).toBe("platform.playable-none");
+    expect(playTooltip([])).toBe("platform.playable-none");
+  });
+
+  it("names a plugin alone", () => {
+    expect(playTooltip([provider("plugin", "RomMArcade")])).toBe(
+      'platform.playable-plugin:{"label":"RomMArcade"}',
+    );
+  });
+
+  it("names both the engine and the plugin", () => {
+    expect(
+      playTooltip([
+        provider("browser", "EmulatorJS", "emulatorjs"),
+        provider("plugin", "RomMArcade"),
+      ]),
+    ).toBe(
+      'platform.playable-browser-plugin:{"emulator":"EmulatorJS","label":"RomMArcade"}',
+    );
+  });
+
+  it("names the stream host and the plugin", () => {
+    expect(
+      playTooltip([
+        provider("stream", "PCSX2"),
+        provider("plugin", "RomMArcade"),
+      ]),
+    ).toBe(
+      'platform.playable-stream-plugin:{"stream":"PCSX2","label":"RomMArcade"}',
+    );
+  });
+
+  it("names all three players", () => {
+    expect(
+      playTooltip([
+        provider("browser", "EmulatorJS", "emulatorjs"),
+        provider("stream", "RetroArch"),
+        provider("plugin", "RomMArcade"),
+      ]),
+    ).toBe(
+      'platform.playable-all:{"emulator":"EmulatorJS","stream":"RetroArch","label":"RomMArcade"}',
+    );
+  });
+
+  it("joins two plugins the way the page's language does", () => {
+    expect(
+      playTooltip([
+        provider("plugin", "RomMArcade"),
+        provider("plugin", "RommDeck"),
+      ]),
+    ).toBe('platform.playable-plugin:{"label":"RomMArcade and RommDeck"}');
   });
 });

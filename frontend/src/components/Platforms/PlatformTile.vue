@@ -100,7 +100,11 @@ const morphStyle = computed(() =>
     : undefined,
 );
 
-const { emulator, mode, streamLabel } = usePlatformPlayable(() => props.slug);
+const { providers } = usePlatformPlayable(() => ({
+  slug: props.slug,
+  fsSlug: props.fsSlug,
+  name: props.displayName,
+}));
 </script>
 
 <template>
@@ -153,12 +157,10 @@ const { emulator, mode, streamLabel } = usePlatformPlayable(() => props.slug);
         />
       </div>
     </template>
-    <template v-if="mode" #badge>
+    <template v-if="providers.length" #badge>
       <PlayModeBadge
         class="plat-tile__playable"
-        :mode="mode"
-        :emulator="emulator"
-        :stream-label="streamLabel"
+        :providers="providers"
         :size="16"
       />
     </template>

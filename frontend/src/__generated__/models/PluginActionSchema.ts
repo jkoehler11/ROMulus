@@ -12,7 +12,7 @@ export type PluginActionSchema = {
     image?: (string | null);
     url: string;
     open?: 'new-tab' | 'same-tab';
-    slot?: 'game.details' | 'game.play' | 'app.nav' | 'settings.page';
+    slot?: 'game.details' | 'game.play' | 'platform.play' | 'app.nav' | 'settings.page';
     platforms?: Array<string>;
     enabled_by?: (string | null);
 };

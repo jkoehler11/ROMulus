@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 PluginSlot = Literal[
     "game.details",  # the action row on a game
     "game.play",  # a way to start a game, inside the Play menu
+    "platform.play",  # a way to start a platform, beside the play marker
     "app.nav",  # an entry in the app's navigation
     "settings.page",  # a row on Settings, Plugins
 ]

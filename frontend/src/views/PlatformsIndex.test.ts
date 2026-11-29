@@ -130,6 +130,8 @@ vi.mock("@/composables/usePlatformPlayable", () => ({
     isNativeSupported: ref((slug: string | null | undefined) =>
       slug ? nativeSlugs.has(slug) : false,
     ),
+    getPlugins: ref(() => []),
+    pluginNames: ref(new Map<string, string>()),
   }),
 }));
 

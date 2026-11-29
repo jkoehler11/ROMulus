@@ -122,7 +122,13 @@ WEB_SCHEMES: Final[frozenset[str]] = frozenset({"http", "https"})
 # Every place a manifest may put an action. A slot the UI does not render would
 # be a button nobody sees, so an unknown one is refused rather than kept.
 SLOTS: Final[frozenset[str]] = frozenset(
-    {"game.details", "game.play", "app.nav", "settings.page"}
+    {
+        "game.details",
+        "game.play",
+        "platform.play",
+        "app.nav",
+        "settings.page",
+    }
 )
 DEFAULT_SLOT: Final[str] = "game.details"
 

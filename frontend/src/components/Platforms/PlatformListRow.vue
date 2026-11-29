@@ -77,7 +77,11 @@ const generationLabel = computed(() =>
     : null,
 );
 
-const { emulator, mode, streamLabel } = usePlatformPlayable(() => props.slug);
+const { providers } = usePlatformPlayable(() => ({
+  slug: props.slug,
+  fsSlug: props.fsSlug,
+  name: props.displayName,
+}));
 
 function onRowClick(e: MouseEvent) {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
@@ -131,11 +135,9 @@ function onRowClick(e: MouseEvent) {
       </div>
     </div>
     <PlayModeBadge
-      v-if="mode"
+      v-if="providers.length"
       class="plat-list-row__playable"
-      :mode="mode"
-      :emulator="emulator"
-      :stream-label="streamLabel"
+      :providers="providers"
       :size="18"
     />
   </a>
@@ -189,11 +191,9 @@ function onRowClick(e: MouseEvent) {
       class="plat-list-row__cell plat-list-row__cell--meta plat-list-row__cell--center"
     >
       <PlayModeBadge
-        v-if="mode"
+        v-if="providers.length"
         class="plat-list-row__playable"
-        :mode="mode"
-        :emulator="emulator"
-        :stream-label="streamLabel"
+        :providers="providers"
         :size="18"
       />
       <span

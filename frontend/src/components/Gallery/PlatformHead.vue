@@ -18,6 +18,7 @@ import InfoPanel from "@/components/Gallery/InfoPanel.vue";
 import PlatformIcon from "@/components/shared/PlatformIcon.vue";
 import Stat from "@/components/shared/Stat.vue";
 import { useBreakpoint } from "@/composables/useBreakpoint";
+import { openPluginHref } from "@/composables/usePluginActions";
 import {
   playTooltip,
   usePlatformPlayable,
@@ -79,10 +80,34 @@ defineEmits<{
 const { xs } = useBreakpoint();
 const { t } = useI18n();
 // Same play-mode marker the platforms list carries, so a platform reads the
-// same in its own header as it does in the index.
-const { mode, emulator, streamLabel } = usePlatformPlayable(
-  () => props.platform.slug,
+// same in its own header as it does in the index. Named apart from the
+// metadata `providers` prop: that one is the IGDB/SGDB logo row, this one is
+// who can play the platform.
+const { providers: playProviders } = usePlatformPlayable(() => ({
+  slug: props.platform.slug,
+  fsSlug: props.platform.fs_slug,
+  name: props.platform.display_name,
+}));
+
+// A plugin that can start this platform gets the ribbon's play entry: the
+// marker explains the answers, and this is the one that acts on them.
+const platformPlay = computed(() =>
+  playProviders.value.filter((provider) => provider.href),
 );
+
+/** Which answer colours the chip: the browser one if it is there, else the
+ *  stream host, else the plugin that can start the platform. */
+const playTone = computed(() => {
+  const kinds = playProviders.value.map((provider) => provider.kind);
+  if (kinds.includes("browser")) return "browser";
+  if (kinds.includes("stream")) return "stream";
+  return "plugin";
+});
+
+function openPlatformPlay(provider: (typeof platformPlay.value)[number]) {
+  if (provider.href) openPluginHref(provider.href, provider.open);
+}
+
 const iconSize = computed(() => (xs.value ? 116 : 148));
 </script>
 
@@ -102,16 +127,19 @@ const iconSize = computed(() => (xs.value ? 116 : 148));
       </div>
     </template>
 
-    <template v-if="tags.length || description || mode" #tags>
+    <template v-if="tags.length || description || playProviders.length" #tags>
       <RChip
-        v-if="mode"
+        v-if="playProviders.length"
         size="small"
         variant="translucent"
         :rounded="20"
         prepend-icon="mdi-play-circle"
         class="r-plat__playable"
-        :class="{ 'r-plat__playable--stream': mode === 'stream' }"
-        :title="playTooltip(mode, emulator, streamLabel)"
+        :class="{
+          'r-plat__playable--stream': playTone === 'stream',
+          'r-plat__playable--plugin': playTone === 'plugin',
+        }"
+        :title="playTooltip(playProviders)"
       >
         {{ t("platform.playable") }}
       </RChip>
@@ -169,14 +197,25 @@ const iconSize = computed(() => (xs.value ? 116 : 148));
       </a>
     </template>
 
-    <!-- Action ribbon: Random / Upload / Scan. Edit and Delete moved
-         inline into the Settings tab (the editable `custom_name` lives
-         next to the read-only details there, and Delete sits in the
-         tab's danger zone). Same circular icon-button vocabulary as
-         the GameDetails action row. Random is open to anyone who can
-         view the platform, it's a navigation shortcut, not an admin
-         action, so it sits left of the gated Upload/Scan buttons. -->
+    <!-- Action ribbon: Play (from a plugin) / Random / Upload / Scan. Edit and
+         Delete moved inline into the Settings tab (the editable `custom_name`
+         lives next to the read-only details there, and Delete sits in the
+         tab's danger zone). Same circular icon-button vocabulary as the
+         GameDetails action row. Random is open to anyone who can view the
+         platform, it's a navigation shortcut, not an admin action, so it sits
+         left of the gated Upload/Scan buttons. -->
     <template #actions>
+      <RBtn
+        v-for="provider in platformPlay"
+        :key="provider.pluginId ?? provider.label"
+        variant="outlined"
+        surface
+        :icon="provider.icon ?? 'mdi-play-circle'"
+        rounded="circle"
+        :aria-label="provider.action ?? provider.label"
+        :tooltip="provider.action ?? provider.label"
+        @click="openPlatformPlay(provider)"
+      />
       <RBtn
         variant="outlined"
         surface
@@ -262,6 +301,10 @@ html[data-bp~="xs"] .r-plat__panel-icon {
 }
 .r-plat__playable--stream :deep(.r-chip__icon--prepend) {
   color: var(--r-color-romm-blue);
+}
+
+.r-plat__playable--plugin :deep(.r-chip__icon--prepend) {
+  color: var(--r-color-brand-accent);
 }
 
 .r-plat__tabs {
