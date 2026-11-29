@@ -19,6 +19,7 @@ vi.mock("@/composables/usePlatformPlayable", () => ({
     emulator: ref(null),
     mode: ref(null),
     streamLabel: ref(null),
+    providers: ref([]),
   }),
 }));
 
