@@ -240,3 +240,153 @@ def test_the_plugin_list_says_a_panel_exists_without_its_source(
         }
     ]
     assert "secret-path" not in response.text
+
+
+SOURCE = "https://example.com/rommdeck/plugin.json"
+
+
+def _shelf_plugin(tmp_path, version="1.0.0", source=True):
+    """Write one installed plugin, with the source an install from a URL records."""
+    folder = tmp_path / "rommdeck"
+    folder.mkdir()
+    (folder / plugin_handler.MANIFEST_NAME).write_text(
+        json.dumps(
+            {
+                "id": "rommdeck",
+                "name": "RommDeck",
+                "version": version,
+                "actions": [
+                    {
+                        "id": "open",
+                        "label": "Open in RommDeck",
+                        "url": "rommdeck://open?rom={rom_id}",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    if source:
+        (folder / plugin_handler.SOURCE_NAME).write_text(
+            json.dumps({"url": SOURCE}), encoding="utf-8"
+        )
+    return folder
+
+
+def _newer_manifest(version="1.1.0"):
+    return {
+        "id": "rommdeck",
+        "name": "RommDeck",
+        "version": version,
+        "actions": [
+            {
+                "id": "open",
+                "label": "Open in RommDeck",
+                "url": "rommdeck://open?rom={rom_id}",
+            }
+        ],
+    }
+
+
+def test_the_update_check_requires_a_session(client):
+    response = client.get("/api/plugins/rommdeck/update")
+
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+def test_the_update_check_answers_with_what_the_source_publishes(
+    client, access_token, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(plugin_handler, "PLUGINS_BASE_PATH", str(tmp_path))
+    _shelf_plugin(tmp_path)
+    monkeypatch.setattr(
+        plugin_handler, "_fetch_json", lambda *args: _newer_manifest()
+    )
+
+    response = client.get(
+        "/api/plugins/rommdeck/update",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    body = response.json()
+    assert body["installed_version"] == "1.0.0"
+    assert body["latest_version"] == "1.1.0"
+    assert body["update_available"] is True
+    assert body["note"] is None
+
+
+def test_the_update_check_of_a_plugin_that_is_not_installed_is_404(
+    client, access_token, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(plugin_handler, "PLUGINS_BASE_PATH", str(tmp_path))
+
+    response = client.get(
+        "/api/plugins/nowhere/update",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+def test_an_editor_cannot_check_for_updates(
+    client, editor_headers, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(plugin_handler, "PLUGINS_BASE_PATH", str(tmp_path))
+    _shelf_plugin(tmp_path)
+
+    response = client.get("/api/plugins/rommdeck/update", headers=editor_headers)
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+def test_updating_installs_the_version_the_source_publishes(
+    client, access_token, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(plugin_handler, "PLUGINS_BASE_PATH", str(tmp_path))
+    folder = _shelf_plugin(tmp_path)
+    monkeypatch.setattr(
+        plugin_handler, "_fetch_json", lambda *args: _newer_manifest()
+    )
+
+    response = client.post(
+        "/api/plugins/rommdeck/update",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["version"] == "1.1.0"
+    written = json.loads(
+        (folder / plugin_handler.MANIFEST_NAME).read_text(encoding="utf-8")
+    )
+    assert written["version"] == "1.1.0"
+
+
+def test_updating_an_unknown_plugin_is_404(client, access_token, tmp_path, monkeypatch):
+    monkeypatch.setattr(plugin_handler, "PLUGINS_BASE_PATH", str(tmp_path))
+
+    response = client.post(
+        "/api/plugins/nowhere/update",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+def test_updating_a_plugin_whose_source_is_not_newer_is_refused(
+    client, access_token, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(plugin_handler, "PLUGINS_BASE_PATH", str(tmp_path))
+    _shelf_plugin(tmp_path)
+    monkeypatch.setattr(
+        plugin_handler, "_fetch_json", lambda *args: _newer_manifest("1.0.0")
+    )
+
+    response = client.post(
+        "/api/plugins/rommdeck/update",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert "already at 1.0.0" in response.json()["detail"]
+

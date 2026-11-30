@@ -30,6 +30,12 @@ const selected = computed<PluginSchema | null>(
   () => store.plugins.find((plugin) => plugin.id === selectedId.value) ?? null,
 );
 
+/** What the last check of the selected plugin's source answered. */
+const selectedUpdate = computed(() => {
+  const plugin = selected.value;
+  return plugin ? (store.updates[plugin.id] ?? null) : null;
+});
+
 const draft = ref<Record<string, unknown>>({});
 const saved = ref<Record<string, unknown>>({});
 const problem = ref("");
@@ -38,6 +44,9 @@ const busy = ref(false);
 // flight must not unlock a form that is still loading the next plugin.
 const saving = ref(false);
 const flash = ref("");
+// Why the last update check or update did not happen, said beside the control
+// that asked for it rather than in the settings form's error line.
+const updateProblem = ref("");
 
 /** The store's catalogue, at the type the browse dialog takes. */
 const catalogue = computed(() => store.store);
@@ -74,6 +83,7 @@ let pickToken = 0;
 async function pick(pluginId: string): Promise<void> {
   problem.value = "";
   flash.value = "";
+  updateProblem.value = "";
   // The old draft goes before the new values arrive: a form holding one
   // plugin's values under another plugin's name can be saved to the wrong one.
   const token = ++pickToken;
@@ -150,6 +160,29 @@ async function remove(pluginId: string, name: string): Promise<void> {
   if (!agreed) return;
   await store.remove(pluginId);
   selectedId.value = "";
+}
+
+// An update is a question asked of somebody else's server, so the answer is
+// kept until the reader asks again or the plugin is replaced.
+async function checkForUpdate(pluginId: string): Promise<void> {
+  updateProblem.value = "";
+  const result = await store.checkUpdate(pluginId);
+  // The reader may have moved to another plugin while the source answered.
+  if (selectedId.value !== pluginId) return;
+  if (!result.ok) updateProblem.value = result.message ?? "";
+}
+
+async function applyUpdate(pluginId: string): Promise<void> {
+  updateProblem.value = "";
+  const result = await store.update(pluginId);
+  if (selectedId.value !== pluginId) return;
+  if (!result.ok) {
+    updateProblem.value = result.message ?? "";
+    return;
+  }
+  // The new manifest may declare different settings: read what the shelf now
+  // serves for it rather than leaving the previous version's form on screen.
+  await pick(pluginId);
 }
 
 // Add plugin: the curated index, or a manifest of your own.
@@ -282,6 +315,16 @@ onMounted(async () => {
           <RIcon icon="mdi-puzzle-outline" />
           <span class="plugins-list__name">{{ plugin.name }}</span>
           <RChip size="x-small" variant="text">{{ plugin.version }}</RChip>
+          <!-- A check answered in this session, so the list says what is
+               waiting without opening each plugin. -->
+          <RChip
+            v-if="store.updates[plugin.id]?.update_available"
+            size="x-small"
+            variant="flat"
+            color="primary"
+          >
+            {{ t("settings.plugins-update") }}
+          </RChip>
         </button>
       </RCard>
 
@@ -290,6 +333,16 @@ onMounted(async () => {
         <div class="plugins-detail__head">
           <h3 class="plugins-detail__name">{{ selected.name }}</h3>
           <RChip size="x-small" variant="text">{{ selected.version }}</RChip>
+          <RBtn
+            v-if="mayManage"
+            prepend-icon="mdi-refresh"
+            variant="text"
+            size="small"
+            :loading="store.checking === selected.id"
+            @click="checkForUpdate(selected.id)"
+          >
+            {{ t("settings.plugins-check-update") }}
+          </RBtn>
           <a
             v-if="selected.homepage"
             class="plugins-detail__link"
@@ -314,6 +367,41 @@ onMounted(async () => {
         </p>
         <p v-if="selected.author" class="plugins-detail__meta">
           {{ t("settings.plugins-author", { author: selected.author }) }}
+        </p>
+
+        <!-- What the plugin's own source says about its version. The button
+             only appears when there is something to install, and the note
+             carries why a check could not answer. -->
+        <div v-if="selectedUpdate" class="plugins-update">
+          <template v-if="selectedUpdate.update_available">
+            <RChip size="small" variant="flat" color="primary">
+              {{ t("settings.plugins-update-available") }}
+            </RChip>
+            <RBtn
+              variant="flat"
+              color="primary"
+              size="small"
+              prepend-icon="mdi-download"
+              :loading="store.updating === selected.id"
+              :disabled="store.updating === selected.id"
+              @click="applyUpdate(selected.id)"
+            >
+              {{
+                t("settings.plugins-update-to", {
+                  version: selectedUpdate.latest_version,
+                })
+              }}
+            </RBtn>
+          </template>
+          <p v-else-if="selectedUpdate.note" class="plugins-update__note">
+            {{ selectedUpdate.note }}
+          </p>
+          <p v-else class="plugins-update__note">
+            {{ t("settings.plugins-up-to-date") }}
+          </p>
+        </div>
+        <p v-if="updateProblem" class="plugins-form__problem">
+          {{ updateProblem }}
         </p>
 
         <h4 class="plugins-detail__section">
@@ -596,6 +684,19 @@ onMounted(async () => {
   font-size: 0.85rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.plugins-update {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.plugins-update__note {
+  margin: 0;
   color: var(--muted-foreground);
 }
 

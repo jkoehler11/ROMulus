@@ -2,6 +2,7 @@ import type {
   PluginFactsSchema,
   PluginOptionsSchema,
   PluginSchema,
+  PluginUpdateSchema,
   StorePluginSchema,
 } from "@/__generated__";
 import api from "@/services/api";
@@ -41,6 +42,21 @@ async function getOptions(pluginId: string, key: string, q: string) {
   );
 }
 
+/** Whether the source this plugin was installed from publishes a newer
+ *  version. The server asks the source; the browser never sees it. */
+async function checkUpdate(pluginId: string) {
+  return api.get<PluginUpdateSchema>(
+    `/plugins/${encodeURIComponent(pluginId)}/update`,
+  );
+}
+
+/** Replace a plugin's manifest with the version its source publishes. */
+async function updatePlugin(pluginId: string) {
+  return api.post<PluginSchema>(
+    `/plugins/${encodeURIComponent(pluginId)}/update`,
+  );
+}
+
 /** The panels a plugin fills for one game, fetched by the server from the
  *  source its manifest names. */
 async function getFacts(pluginId: string, romId: number) {
@@ -70,6 +86,8 @@ export default {
   installFromStore,
   getFacts,
   getOptions,
+  checkUpdate,
+  updatePlugin,
   getSettings,
   saveSettings,
 };

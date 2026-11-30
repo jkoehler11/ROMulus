@@ -8,6 +8,7 @@ from handler.database import db_rom_handler
 from handler.plugin_facts import PluginFactSpec, build_facts
 from handler.plugin_handler import (
     PluginRefused,
+    check_plugin_update,
     find_facts,
     install_from_store,
     install_plugin,
@@ -16,6 +17,7 @@ from handler.plugin_handler import (
     remove_plugin,
     save_plugin_settings,
     store_plugins,
+    update_plugin,
 )
 from handler.plugin_options import options_for
 from models.user import Role
@@ -27,6 +29,7 @@ from endpoints.responses.plugin import (
     PluginOptionsSchema,
     PluginSchema,
     PluginSettingsSchema,
+    PluginUpdateSchema,
     StorePluginSchema,
 )
 
@@ -370,6 +373,80 @@ def put_plugin_settings(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
         ) from exc
     return PluginSettingsSchema(values=stored)
+
+
+@protected_route(
+    router.get,
+    "/{plugin_id}/update",
+    [Scope.USERS_WRITE],
+    responses={
+        status.HTTP_404_NOT_FOUND: {"description": "The plugin is not installed."}
+    },
+)
+def get_plugin_update(request: Request, plugin_id: str) -> PluginUpdateSchema:
+    """Whether the source a plugin came from publishes a newer version.
+
+    The check asks the address the manifest was installed from, so it costs one
+    request to somebody else's server. A source that cannot be reached, or one
+    no install recorded, comes back as a note rather than an error: a plugin
+    whose home is down is still installed and still works.
+
+    Args:
+        request (Request): The incoming request.
+        plugin_id (str): The id the manifest declares.
+
+    Returns:
+        PluginUpdateSchema: What the source publishes, when it could be read.
+
+    Raises:
+        HTTPException: No plugin with that id is installed.
+    """
+    _require_admin(request)
+    plugin = _installed(plugin_id)
+    return check_plugin_update(plugin.id)
+
+
+@protected_route(
+    router.post,
+    "/{plugin_id}/update",
+    [Scope.USERS_WRITE],
+    responses={
+        status.HTTP_400_BAD_REQUEST: {
+            "description": (
+                "The source holds no newer usable version, or the shelf cannot "
+                "be written."
+            )
+        },
+        status.HTTP_404_NOT_FOUND: {"description": "The plugin is not installed."},
+    },
+)
+def update_installed_plugin(request: Request, plugin_id: str) -> PluginSchema:
+    """Update an installed plugin to the version its source publishes.
+
+    The fetched manifest is validated with the same parser a file on disk goes
+    through, so an update cannot store something the reader would then refuse.
+    The plugin's saved settings are left alone; a field the new manifest no
+    longer declares is pruned when the settings are read.
+
+    Args:
+        request (Request): The incoming request.
+        plugin_id (str): The id the manifest declares.
+
+    Returns:
+        PluginSchema: The plugin as the shelf now reads it.
+
+    Raises:
+        HTTPException: The plugin is not installed, or the source holds no
+            newer usable version.
+    """
+    _require_admin(request)
+    plugin = _installed(plugin_id)
+    try:
+        return update_plugin(plugin.id)
+    except PluginRefused as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
 
 
 @protected_route(

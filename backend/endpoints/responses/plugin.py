@@ -140,6 +140,24 @@ class PluginSchema(BaseModel):
     facts: list[PluginFactSummarySchema] = Field(default_factory=list)
 
 
+class PluginUpdateSchema(BaseModel):
+    """Whether the source a plugin came from publishes a newer version.
+
+    `note` carries why a check could not be made: the plugin was installed
+    without a URL, or its source answered with something unusable. It is said
+    rather than raised, because a plugin whose home is down is still installed
+    and still works.
+    """
+
+    id: str
+    installed_version: str
+    # The version the source publishes, when it could be read.
+    latest_version: str | None = None
+    # True only when the source's version is newer than the installed one.
+    update_available: bool = False
+    note: str | None = None
+
+
 class PluginSettingsSchema(BaseModel):
     """A plugin's saved values, keyed by the manifest's setting keys.
 

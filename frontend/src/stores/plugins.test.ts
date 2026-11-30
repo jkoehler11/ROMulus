@@ -6,9 +6,11 @@ import { usePluginStore } from "@/stores/plugins";
 const getPlugins = vi.hoisted(() => vi.fn());
 const addPlugin = vi.hoisted(() => vi.fn());
 const deletePlugin = vi.hoisted(() => vi.fn());
+const checkUpdate = vi.hoisted(() => vi.fn());
+const updatePlugin = vi.hoisted(() => vi.fn());
 
 vi.mock("@/services/api/plugin", () => ({
-  default: { getPlugins, addPlugin, deletePlugin },
+  default: { getPlugins, addPlugin, deletePlugin, checkUpdate, updatePlugin },
 }));
 
 const rommdeck: PluginSchema = {
@@ -33,6 +35,18 @@ describe("plugin store", () => {
     getPlugins.mockReset().mockResolvedValue({ data: [] });
     addPlugin.mockReset().mockResolvedValue({ data: rommdeck });
     deletePlugin.mockReset().mockResolvedValue({ data: null });
+    checkUpdate.mockReset().mockResolvedValue({
+      data: {
+        id: "rommdeck",
+        installed_version: "1.0.0",
+        latest_version: "1.1.0",
+        update_available: true,
+        note: null,
+      },
+    });
+    updatePlugin.mockReset().mockResolvedValue({
+      data: { ...rommdeck, version: "1.1.0" },
+    });
   });
 
   it("reads the shelf once per session", async () => {
@@ -113,5 +127,65 @@ describe("plugin store", () => {
     expect(result.ok).toBe(true);
     expect(deletePlugin).toHaveBeenCalledWith("rommdeck");
     expect(store.plugins).toEqual([]);
+  });
+
+  it("keeps what a check found, so the list can mark it", async () => {
+    const store = usePluginStore();
+    await store.load();
+
+    const result = await store.checkUpdate("rommdeck");
+
+    expect(result.ok).toBe(true);
+    expect(checkUpdate).toHaveBeenCalledWith("rommdeck");
+    expect(store.updates["rommdeck"]?.latest_version).toBe("1.1.0");
+    expect(store.updates["rommdeck"]?.update_available).toBe(true);
+    expect(store.checking).toBe("");
+  });
+
+  it("says why a check could not answer, without losing the shelf", async () => {
+    getPlugins.mockResolvedValue({ data: [rommdeck] });
+    const store = usePluginStore();
+    await store.load();
+    checkUpdate.mockRejectedValue({
+      response: { data: { detail: "Administrator privileges required" } },
+    });
+
+    const result = await store.checkUpdate("rommdeck");
+
+    expect(result).toEqual({
+      ok: false,
+      message: "Administrator privileges required",
+    });
+    expect(store.plugins.map((plugin) => plugin.id)).toEqual(["rommdeck"]);
+    expect(store.checking).toBe("");
+  });
+
+  it("re-reads the shelf after an update and says it is current", async () => {
+    const store = usePluginStore();
+    getPlugins.mockResolvedValue({ data: [rommdeck] });
+    await store.load();
+    getPlugins.mockResolvedValue({ data: [{ ...rommdeck, version: "1.1.0" }] });
+
+    const result = await store.update("rommdeck");
+
+    expect(result.ok).toBe(true);
+    expect(updatePlugin).toHaveBeenCalledWith("rommdeck");
+    expect(store.plugins[0]?.version).toBe("1.1.0");
+    expect(store.updates["rommdeck"]?.installed_version).toBe("1.1.0");
+    expect(store.updates["rommdeck"]?.update_available).toBe(false);
+    expect(store.updating).toBe("");
+  });
+
+  it("reports why an update was refused", async () => {
+    updatePlugin.mockRejectedValue({
+      response: { data: { detail: "The plugin's source answered 404" } },
+    });
+
+    const result = await usePluginStore().update("rommdeck");
+
+    expect(result).toEqual({
+      ok: false,
+      message: "The plugin's source answered 404",
+    });
   });
 });

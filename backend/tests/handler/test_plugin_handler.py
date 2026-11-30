@@ -917,3 +917,211 @@ def test_a_url_built_from_a_setting_with_no_usable_default_is_dropped(shelf):
     write_plugin(shelf, "rommdeck", data)
 
     assert list_plugins() == []
+
+
+SOURCE = "https://example.com/rommdeck/plugin.json"
+
+
+def install_from_source(shelf, **overrides: Any):
+    """Install the fixture plugin the way the store does: a URL was fetched."""
+    return plugin_handler.install_plugin(manifest=manifest(**overrides), url=SOURCE)
+
+
+def test_installing_from_a_url_remembers_where_it_came_from(shelf):
+    install_from_source(shelf)
+
+    recorded = json.loads(
+        (shelf / "rommdeck" / plugin_handler.SOURCE_NAME).read_text(encoding="utf-8")
+    )
+
+    assert recorded == {"url": SOURCE}
+
+
+def test_a_pasted_manifest_records_no_source(shelf):
+    plugin_handler.install_plugin(manifest=manifest())
+
+    assert not (shelf / "rommdeck" / plugin_handler.SOURCE_NAME).exists()
+
+
+def test_a_check_finds_a_newer_version_at_the_source(shelf, monkeypatch):
+    install_from_source(shelf)
+    monkeypatch.setattr(
+        plugin_handler, "_fetch_json", lambda *args: manifest(version="1.1.0")
+    )
+
+    result = plugin_handler.check_plugin_update("rommdeck")
+
+    assert (result.installed_version, result.latest_version) == ("1.0.0", "1.1.0")
+    assert result.update_available is True
+    assert result.note is None
+
+
+def test_a_check_says_the_installed_copy_is_current(shelf, monkeypatch):
+    install_from_source(shelf)
+    monkeypatch.setattr(plugin_handler, "_fetch_json", lambda *args: manifest())
+
+    result = plugin_handler.check_plugin_update("rommdeck")
+
+    assert result.update_available is False
+    assert result.latest_version == "1.0.0"
+    assert result.note is None
+
+
+def test_a_check_says_when_the_source_is_behind_the_shelf(shelf, monkeypatch):
+    install_from_source(shelf, version="1.2.0")
+    monkeypatch.setattr(
+        plugin_handler, "_fetch_json", lambda *args: manifest(version="1.1.0")
+    )
+
+    result = plugin_handler.check_plugin_update("rommdeck")
+
+    assert result.update_available is False
+    assert result.latest_version == "1.1.0"
+    assert "1.2.0" in (result.note or "")
+
+
+def test_a_check_without_a_source_says_so(shelf, monkeypatch):
+    plugin_handler.install_plugin(manifest=manifest())
+    monkeypatch.setattr(plugin_handler, "_fetch_json", lambda *args: {"plugins": []})
+
+    result = plugin_handler.check_plugin_update("rommdeck")
+
+    assert result.update_available is False
+    assert result.latest_version is None
+    assert "without a URL" in (result.note or "")
+
+
+def test_a_check_falls_back_to_the_store_for_a_plugin_pasted_in(shelf, monkeypatch):
+    plugin_handler.install_plugin(manifest=manifest())
+
+    def fetch(url, limit, what):
+        return STORE if "index" in url else manifest(version="2.0.0")
+
+    monkeypatch.setattr(plugin_handler, "_fetch_json", fetch)
+    monkeypatch.setattr(plugin_handler, "STORE_URL", "https://example.com/index.json")
+
+    result = plugin_handler.check_plugin_update("rommdeck")
+
+    assert result.latest_version == "2.0.0"
+    assert result.update_available is True
+
+
+def test_a_check_survives_a_source_that_cannot_be_read(shelf, monkeypatch):
+    install_from_source(shelf)
+
+    def failed(url, limit, what):
+        raise plugin_handler.PluginRefused(f"{what} answered 503")
+
+    monkeypatch.setattr(plugin_handler, "_fetch_json", failed)
+
+    result = plugin_handler.check_plugin_update("rommdeck")
+
+    assert result.update_available is False
+    assert "503" in (result.note or "")
+
+
+def test_a_check_says_when_the_source_serves_another_plugin(shelf, monkeypatch):
+    install_from_source(shelf)
+    monkeypatch.setattr(
+        plugin_handler,
+        "_fetch_json",
+        lambda *args: manifest("other", version="9.0.0"),
+    )
+
+    result = plugin_handler.check_plugin_update("rommdeck")
+
+    assert result.update_available is False
+    assert "other" in (result.note or "")
+
+
+def test_checking_a_plugin_that_is_not_installed_is_refused(shelf):
+    with pytest.raises(plugin_handler.PluginRefused):
+        plugin_handler.check_plugin_update("absent")
+
+
+def test_updating_replaces_the_manifest_and_keeps_the_settings(shelf, monkeypatch):
+    plugin_handler.install_plugin(manifest=with_settings(), url=SOURCE)
+    plugin_handler.save_plugin_settings(list_plugins()[0], {"limit": 4})
+    newer = with_settings()
+    newer["version"] = "1.1.0"
+    monkeypatch.setattr(plugin_handler, "_fetch_json", lambda *args: newer)
+
+    updated = plugin_handler.update_plugin("rommdeck")
+
+    assert updated.version == "1.1.0"
+    written = json.loads(
+        (shelf / "rommdeck" / plugin_handler.MANIFEST_NAME).read_text(encoding="utf-8")
+    )
+    assert written["version"] == "1.1.0"
+    saved = json.loads(
+        (shelf / "rommdeck" / plugin_handler.SETTINGS_NAME).read_text(encoding="utf-8")
+    )
+    assert saved["limit"] == 4
+    assert list_plugins()[0].version == "1.1.0"
+
+
+def test_updating_to_the_version_already_installed_is_refused(shelf, monkeypatch):
+    install_from_source(shelf)
+    monkeypatch.setattr(plugin_handler, "_fetch_json", lambda *args: manifest())
+
+    with pytest.raises(plugin_handler.PluginRefused):
+        plugin_handler.update_plugin("rommdeck")
+
+
+def test_updating_without_a_source_is_refused(shelf, monkeypatch):
+    plugin_handler.install_plugin(manifest=manifest())
+    monkeypatch.setattr(plugin_handler, "_fetch_json", lambda *args: {"plugins": []})
+
+    with pytest.raises(plugin_handler.PluginRefused):
+        plugin_handler.update_plugin("rommdeck")
+
+
+def test_updating_refuses_a_manifest_the_reader_would_drop(shelf, monkeypatch):
+    install_from_source(shelf)
+    broken = manifest(version="1.1.0")
+    broken["actions"] = []
+    monkeypatch.setattr(plugin_handler, "_fetch_json", lambda *args: broken)
+
+    with pytest.raises(plugin_handler.PluginRefused):
+        plugin_handler.update_plugin("rommdeck")
+
+    written = json.loads(
+        (shelf / "rommdeck" / plugin_handler.MANIFEST_NAME).read_text(encoding="utf-8")
+    )
+    assert written["version"] == "1.0.0"
+
+
+def test_an_update_remembers_a_source_the_store_supplied(shelf, monkeypatch):
+    plugin_handler.install_plugin(manifest=manifest())
+
+    def fetch(url, limit, what):
+        return STORE if "index" in url else manifest(version="2.0.0")
+
+    monkeypatch.setattr(plugin_handler, "_fetch_json", fetch)
+    monkeypatch.setattr(plugin_handler, "STORE_URL", "https://example.com/index.json")
+
+    plugin_handler.update_plugin("rommdeck")
+
+    recorded = json.loads(
+        (shelf / "rommdeck" / plugin_handler.SOURCE_NAME).read_text(encoding="utf-8")
+    )
+    assert recorded == {"url": "https://example.com/rommdeck/plugin.json"}
+
+
+@pytest.mark.parametrize(
+    ("left", "right", "expected"),
+    [
+        ("1.1.0", "1.0.0", 1),
+        ("1.0.0", "1.1.0", -1),
+        ("1.0.0", "1.0.0", 0),
+        ("1.0", "1.0.0", 0),
+        ("0.10.0", "0.9.0", 1),
+        ("v1.2.3", "1.2.3", 0),
+        ("1.0.0-beta", "1.0.0", -1),
+        ("1.0.0", "1.0.0-rc1", 1),
+        ("2026.11", "2026.9", 1),
+        ("release", "1.0.0", 1),
+    ],
+)
+def test_versions_compare_without_raising(left, right, expected):
+    assert plugin_handler._compare_versions(left, right) == expected

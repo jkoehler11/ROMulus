@@ -1,6 +1,10 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import type { PluginSchema, StorePluginSchema } from "@/__generated__";
+import type {
+  PluginSchema,
+  PluginUpdateSchema,
+  StorePluginSchema,
+} from "@/__generated__";
 import pluginApi from "@/services/api/plugin";
 
 /** The plugins installed beside the library, and the actions they add.
@@ -21,6 +25,14 @@ export const usePluginStore = defineStore("plugins", () => {
   // Each plugin's saved values, keyed by plugin id. Actions are expanded from
   // these, so they load with the shelf rather than when a form is opened.
   const values = ref<Record<string, Record<string, unknown>>>({});
+  // What each plugin's source last answered, keyed by plugin id. A check is
+  // asked for one plugin at a time, so the answers live beside the shelf and
+  // the list can mark what has one waiting.
+  const updates = ref<Record<string, PluginUpdateSchema>>({});
+  // Which plugin's check is in flight, so only that row says so.
+  const checking = ref("");
+  // Which plugin is being replaced by the version its source publishes.
+  const updating = ref("");
 
   // A read in flight is shared: several components ask for the shelf as they
   // mount, and that is one request, not one each.
@@ -56,6 +68,9 @@ export const usePluginStore = defineStore("plugins", () => {
     loaded.value = false;
     plugins.value = [];
     values.value = {};
+    updates.value = {};
+    checking.value = "";
+    updating.value = "";
   }
 
   /** Every plugin's values. A plugin with none gets its manifest's defaults,
@@ -138,6 +153,53 @@ export const usePluginStore = defineStore("plugins", () => {
     return { ok: true };
   }
 
+  /** Ask one plugin's source whether it publishes a newer version. A source
+   *  that cannot be reached answers with a note, which is kept like any other
+   *  answer: the plugin is installed whether or not its home is up. */
+  async function checkUpdate(
+    pluginId: string,
+  ): Promise<{ ok: boolean; message?: string }> {
+    checking.value = pluginId;
+    try {
+      const reply = await pluginApi.checkUpdate(pluginId);
+      updates.value = { ...updates.value, [pluginId]: reply.data };
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, message: refusal(error) };
+    } finally {
+      if (checking.value === pluginId) checking.value = "";
+    }
+  }
+
+  /** Replace one plugin with the version its source publishes. The shelf is
+   *  re-read because the version and the actions the manifest declares both
+   *  change; the check result is written from the reply, so the panel says
+   *  "up to date" without a second trip to somebody else's server. */
+  async function update(
+    pluginId: string,
+  ): Promise<{ ok: boolean; message?: string }> {
+    updating.value = pluginId;
+    try {
+      const installed = (await pluginApi.updatePlugin(pluginId)).data;
+      updates.value = {
+        ...updates.value,
+        [pluginId]: {
+          id: pluginId,
+          installed_version: installed.version,
+          latest_version: installed.version,
+          update_available: false,
+          note: null,
+        },
+      };
+      await reload();
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, message: refusal(error) };
+    } finally {
+      updating.value = "";
+    }
+  }
+
   async function settings(
     pluginId: string,
   ): Promise<Record<string, unknown> | null> {
@@ -173,6 +235,9 @@ export const usePluginStore = defineStore("plugins", () => {
     storeLoaded,
     storeLoading,
     values,
+    updates,
+    checking,
+    updating,
     settingsFor,
     load,
     reload,
@@ -181,6 +246,8 @@ export const usePluginStore = defineStore("plugins", () => {
     installFromStore,
     loadStore,
     remove,
+    checkUpdate,
+    update,
     settings,
     saveSettings,
   };

@@ -33,6 +33,7 @@ from endpoints.responses.plugin import (
     PluginSettingSchema,
     PluginSettingType,
     PluginSlot,
+    PluginUpdateSchema,
     StorePluginSchema,
 )
 from logger.logger import log
@@ -49,6 +50,9 @@ from handler.plugin_facts import (
 
 MANIFEST_NAME: Final[str] = "plugin.json"
 SETTINGS_NAME: Final[str] = "settings.json"
+# Where the manifest came from, so Settings, Plugins can ask that address for a
+# newer version. The manifest itself stays exactly as it was published.
+SOURCE_NAME: Final[str] = "source.json"
 
 # The curated index a server offers in Settings, Plugins, Add plugin. A store is
 # a JSON file listing manifests by URL; nothing is fetched until someone opens
@@ -823,6 +827,11 @@ def install_plugin(
         shutil.rmtree(folder, ignore_errors=True)
         raise PluginRefused(f"Cannot write the manifest: {exc}") from exc
 
+    # Remembered so the update check has somewhere to ask. A pasted manifest
+    # has no source, and the curated index stands in for it later.
+    if url and _is_web_url(url):
+        _write_source(folder, url)
+
     _forget(base)
     forget_all()
     log.info(f"Plugins: installed {plugin.id} from {'a URL' if url else 'a manifest'}")
@@ -1348,6 +1357,280 @@ def install_from_store(plugin_id: str) -> PluginSchema:
         if entry.id == plugin_id:
             return install_plugin(url=entry.manifest_url)
     raise PluginRefused(f"The store has no plugin called {plugin_id}")
+
+
+def _installed_plugin(plugin_id: str) -> PluginSchema:
+    """The plugin on the shelf with this id.
+
+    Args:
+        plugin_id: The id the manifest declares.
+
+    Returns:
+        PluginSchema: The plugin as the shelf reads it.
+
+    Raises:
+        PluginRefused: No plugin with that id is installed.
+    """
+    for plugin in list_plugins():
+        if plugin.id == plugin_id:
+            return plugin
+    raise PluginRefused(f"{plugin_id} is not installed")
+
+
+def _read_source(folder: Path) -> str | None:
+    """The URL a plugin was installed from, when one was recorded.
+
+    Args:
+        folder: The plugin's folder on the shelf.
+
+    Returns:
+        str | None: The manifest URL, or None when there is no usable record.
+    """
+    path = folder / SOURCE_NAME
+    try:
+        if path.stat().st_size > MAX_MANIFEST_BYTES:
+            return None
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(raw, dict):
+        return None
+    url = raw.get("url")
+    return url if isinstance(url, str) and _is_web_url(url) else None
+
+
+def _write_source(folder: Path, url: str) -> None:
+    """Record where a plugin's manifest came from.
+
+    A failure here is not a failed install or update: the check simply falls
+    back to the curated index next time.
+
+    Args:
+        folder: The plugin's folder on the shelf.
+        url: The manifest URL that was fetched.
+    """
+    path = folder / SOURCE_NAME
+    body = json.dumps({"url": url}, ensure_ascii=False, indent=2)
+    try:
+        tmp = folder / f".{SOURCE_NAME}.tmp"
+        tmp.write_text(body, encoding="utf-8")
+        tmp.replace(path)
+    except OSError as exc:
+        log.warning(f"Plugins: cannot record the source of {folder.name}: {exc}")
+
+
+def _source_url(plugin_id: str) -> str | None:
+    """Where this plugin's manifest can be asked for a newer version.
+
+    A recorded source wins; otherwise the curated index is asked, because a
+    plugin installed before sources were recorded still has a home there.
+
+    Args:
+        plugin_id: The id the manifest declares.
+
+    Returns:
+        str | None: The manifest URL, or None when nothing knows one.
+
+    Raises:
+        PluginRefused: The index is the only source and it cannot be read.
+    """
+    folder = _folder_for(plugin_id)
+    if folder is not None:
+        recorded = _read_source(folder)
+        if recorded:
+            return recorded
+    for entry in store_plugins():
+        if entry.id == plugin_id:
+            return entry.manifest_url
+    return None
+
+
+def _version_part(part: str) -> tuple[int, int | str]:
+    """One dotted piece of a version, tagged so numbers sort below text."""
+    return (0, int(part)) if part.isdigit() else (1, part)
+
+
+def _version_key(value: str) -> tuple[tuple[tuple[int, int | str], ...], tuple[Any, ...]]:
+    """A version as a release and a suffix that compare without raising.
+
+    Dotted numbers compare by value, so `0.10` is newer than `0.9`, and a
+    `-suffix` is older than the release it belongs to. A manifest that writes
+    something else still sorts rather than failing: text pieces compare as
+    text, which is what keeps an arbitrary `version` string from breaking the
+    check.
+
+    Args:
+        value: The version string a manifest declares.
+
+    Returns:
+        tuple: The release parts, then the suffix (empty when there is none).
+    """
+    text = value.strip().lower().removeprefix("v")
+    release, _, suffix = text.partition("-")
+    numbers = tuple(_version_part(part) for part in re.split(r"[._+]", release))
+    if not suffix:
+        # No suffix is newer than any suffix of the same release.
+        return numbers, (1,)
+    suffix_parts = tuple(_version_part(part) for part in re.split(r"[._+]", suffix))
+    return numbers, (0, *suffix_parts)
+
+
+def _compare_versions(left: str, right: str) -> int:
+    """Which of two version strings is newer.
+
+    Args:
+        left: The first version.
+        right: The second version.
+
+    Returns:
+        int: Above zero when `left` is newer, below zero when `right` is, and
+            zero when they say the same thing.
+    """
+    left_release, left_suffix = _version_key(left)
+    right_release, right_suffix = _version_key(right)
+    width = max(len(left_release), len(right_release))
+    zero = (0, 0)
+    left_padded = left_release + (zero,) * (width - len(left_release))
+    right_padded = right_release + (zero,) * (width - len(right_release))
+    if left_padded != right_padded:
+        return -1 if left_padded < right_padded else 1
+    if left_suffix != right_suffix:
+        return -1 if left_suffix < right_suffix else 1
+    return 0
+
+
+def check_plugin_update(plugin_id: str) -> PluginUpdateSchema:
+    """Ask a plugin's source whether it publishes a newer version.
+
+    A source that cannot be reached comes back as a note, not an error: the
+    plugin is installed and works whether or not its home answers today.
+
+    Args:
+        plugin_id: The id the manifest declares.
+
+    Returns:
+        PluginUpdateSchema: What the source publishes, when it was readable.
+
+    Raises:
+        PluginRefused: No plugin with that id is installed.
+    """
+    plugin = _installed_plugin(plugin_id)
+    try:
+        source = _source_url(plugin_id)
+    except PluginRefused as exc:
+        return PluginUpdateSchema(
+            id=plugin.id,
+            installed_version=plugin.version,
+            note=f"Could not check for an update: {exc}",
+        )
+    if source is None:
+        return PluginUpdateSchema(
+            id=plugin.id,
+            installed_version=plugin.version,
+            note=(
+                "This plugin was installed without a URL, so there is no "
+                "source to ask for a newer version."
+            ),
+        )
+
+    folder = _folder_for(plugin_id) or Path(PLUGINS_BASE_PATH) / plugin_id
+    try:
+        manifest = _fetch_json(source, MAX_MANIFEST_BYTES, "the plugin's source")
+    except PluginRefused as exc:
+        return PluginUpdateSchema(
+            id=plugin.id,
+            installed_version=plugin.version,
+            note=f"Could not check for an update: {exc}",
+        )
+    parsed = _parse_plugin(manifest, folder)
+    if parsed is None:
+        return PluginUpdateSchema(
+            id=plugin.id,
+            installed_version=plugin.version,
+            note="The source no longer serves a usable plugin.",
+        )
+    latest = parsed[0]
+    if latest.id != plugin.id:
+        return PluginUpdateSchema(
+            id=plugin.id,
+            installed_version=plugin.version,
+            note=f"The source now publishes {latest.id}, not {plugin.id}.",
+        )
+
+    comparison = _compare_versions(latest.version, plugin.version)
+    note: str | None = None
+    if comparison < 0:
+        note = (
+            f"The source publishes {latest.version}, older than the installed "
+            f"{plugin.version}."
+        )
+    return PluginUpdateSchema(
+        id=plugin.id,
+        installed_version=plugin.version,
+        latest_version=latest.version,
+        update_available=comparison > 0,
+        note=note,
+    )
+
+
+def update_plugin(plugin_id: str) -> PluginSchema:
+    """Replace an installed plugin's manifest with the version its source serves.
+
+    The new file is parsed with the reader's own parser before it is written,
+    and settings are left alone: the manifest is the shape and the settings
+    file outlives the version that wrote it.
+
+    Args:
+        plugin_id: The id the manifest declares.
+
+    Returns:
+        PluginSchema: The plugin as the shelf now reads it.
+
+    Raises:
+        PluginRefused: The plugin is not installed, has no source, the source
+            holds no newer usable version, or the shelf cannot be written.
+    """
+    plugin = _installed_plugin(plugin_id)
+    folder = _folder_for(plugin_id)
+    if folder is None:
+        raise PluginRefused(f"{plugin_id} is not installed")
+
+    source = _source_url(plugin_id)
+    if source is None:
+        raise PluginRefused(
+            "This plugin was installed without a URL, so there is no source "
+            "to update from."
+        )
+
+    manifest = _fetch_json(source, MAX_MANIFEST_BYTES, "the plugin's source")
+    parsed = _parse_plugin(manifest, folder)
+    if parsed is None:
+        raise PluginRefused("That source no longer serves a usable plugin")
+    latest = parsed[0]
+    if latest.id != plugin.id:
+        raise PluginRefused(f"That source now publishes {latest.id}, not {plugin.id}")
+    if _compare_versions(latest.version, plugin.version) <= 0:
+        raise PluginRefused(f"{plugin.name} is already at {plugin.version}")
+
+    payload = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
+    if len(payload) > MAX_MANIFEST_BYTES:
+        raise PluginRefused("The manifest is too large")
+
+    # Written beside its final name and moved into place, so a reader never
+    # sees half a manifest.
+    staging = folder / f".{MANIFEST_NAME}.tmp"
+    try:
+        staging.write_bytes(payload)
+        staging.replace(folder / MANIFEST_NAME)
+    except OSError as exc:
+        raise PluginRefused(f"Cannot write the manifest: {exc}") from exc
+
+    # The store stood in for a missing source; now the source is known.
+    _write_source(folder, source)
+    _forget(Path(PLUGINS_BASE_PATH))
+    forget_all()
+    log.info(f"Plugins: updated {latest.id} to {latest.version}")
+    return latest
 
 
 def _fetch_json(url: str, limit: int, what: str) -> dict[str, Any]:

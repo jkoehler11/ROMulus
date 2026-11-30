@@ -238,6 +238,7 @@ export type { PluginSchema } from './models/PluginSchema';
 export type { PluginSettingOptionSchema } from './models/PluginSettingOptionSchema';
 export type { PluginSettingSchema } from './models/PluginSettingSchema';
 export type { PluginSettingsSchema } from './models/PluginSettingsSchema';
+export type { PluginUpdateSchema } from './models/PluginUpdateSchema';
 export type { PouetCredit } from './models/PouetCredit';
 export type { RAGameRomAchievement } from './models/RAGameRomAchievement';
 export type { RAProgression } from './models/RAProgression';
