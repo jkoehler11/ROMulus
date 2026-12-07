@@ -6,8 +6,7 @@ from typing import Final, overload
 import yarl
 from dotenv import load_dotenv
 
-from utils import PRODUCT_NAME
-from utils.database import safe_int, safe_str_to_bool
+from utils import PRODUCT_NAME, safe_int, safe_str_to_bool
 
 load_dotenv()
 
@@ -53,6 +52,8 @@ ASSETS_BASE_PATH: Final[str] = f"{ROMM_BASE_PATH}/assets"
 PLUGINS_BASE_PATH: Final[str] = _get_env(
     "PLUGINS_BASE_PATH", f"{ROMM_BASE_PATH}/plugins"
 )
+# Scheduled tasks rebuild the metadata dumps here; nginx refuses to serve this folder.
+METADATA_DUMPS_PATH: Final[str] = f"{RESOURCES_BASE_PATH}/metadata"
 CACHE_BASE_PATH: Final[str] = (
     f"{ROMM_TMP_PATH or '/tmp/romm'}/cache"  # trunk-ignore(bandit/B108)
 )

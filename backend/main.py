@@ -76,7 +76,6 @@ from handler.streaming.session_store import start_restart_grace
 from logger.formatter import LOGGING_CONFIG
 from utils import PRODUCT_NAME, get_version
 from utils.context import (
-    ctx_aiohttp_session,
     ctx_httpx_client,
     ctx_httpx_sync_client,
     initialize_context,
@@ -92,7 +91,6 @@ logging.config.dictConfig(LOGGING_CONFIG)
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     async with initialize_context():
-        app.state.aiohttp_session = ctx_aiohttp_session.get()
         app.state.httpx_client = ctx_httpx_client.get()
         app.state.httpx_sync_client = ctx_httpx_sync_client.get()
         await start_restart_grace()

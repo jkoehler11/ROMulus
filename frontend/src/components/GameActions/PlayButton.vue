@@ -8,13 +8,13 @@
 // More than one asks which, in a dialog.
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import GameActionBtn from "@/components/GameActions/GameActionBtn.vue";
+import GameActionButton from "@/components/GameActions/GameActionButton.vue";
 import { useGameActions } from "@/composables/useGameActions";
 import {
   usePluginActions,
   type PluginAction,
 } from "@/composables/usePluginActions";
-import { RBtn, RDialog, RIcon } from "@/lib";
+import { RButton, RDialog, RIcon } from "@/lib";
 import type { SimpleRom } from "@/stores/roms";
 
 const props = defineProps<{
@@ -92,7 +92,7 @@ function onPlay(): void {
 
   <!-- RomM's launch on its own is the anchor it has always been. Anything
        else is the same button, opening the choice instead of the player. -->
-  <GameActionBtn
+  <GameActionButton
     v-if="targets.length > 0"
     :rom="rom"
     action="play"
@@ -112,7 +112,7 @@ function onPlay(): void {
     </template>
     <template #content>
       <div class="play-choices">
-        <RBtn
+        <RButton
           v-for="target in targets"
           :key="target.key"
           block
@@ -122,7 +122,7 @@ function onPlay(): void {
         >
           <RIcon :icon="target.icon" />
           <span>{{ target.label }}</span>
-        </RBtn>
+        </RButton>
       </div>
     </template>
   </RDialog>

@@ -8,7 +8,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginOptionSchema, PluginSettingSchema } from "@/__generated__";
-import { RBtn, RIcon, RSelect, RSwitch, RTextField } from "@/lib";
+import { RButton, RIcon, RSelect, RSwitch, RTextField } from "@/lib";
 import pluginApi from "@/services/api/plugin";
 
 const props = defineProps<{
@@ -229,14 +229,14 @@ onBeforeUnmount(() => {
         <span class="plugin-field__entry-name">
           {{ t("settings.plugins-setup-n", { n: index + 1 }) }}
         </span>
-        <RBtn
+        <RButton
           variant="plain"
           size="small"
           :disabled="disabled"
           @click="removeEntry(index)"
         >
           <RIcon icon="mdi-trash-can-outline" size="small" />
-        </RBtn>
+        </RButton>
       </div>
       <PluginSettingField
         v-for="field in setting.fields ?? []"
@@ -248,7 +248,7 @@ onBeforeUnmount(() => {
         @update:model-value="setEntry(index, field.key, $event)"
       />
     </div>
-    <RBtn
+    <RButton
       v-if="entries.length < (setting.max_items ?? 8)"
       variant="outlined"
       size="small"
@@ -257,7 +257,7 @@ onBeforeUnmount(() => {
     >
       <RIcon icon="mdi-plus" size="small" />
       {{ t("settings.plugins-add-setup") }}
-    </RBtn>
+    </RButton>
   </div>
 
   <template v-else>

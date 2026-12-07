@@ -14,7 +14,7 @@ vi.mock("@/services/api/plugin", () => ({
 
 vi.mock("@/lib", () => ({
   RIcon: { template: `<i />` },
-  RBtn: {
+  RButton: {
     props: {
       variant: { type: String, default: "" },
       size: { type: String, default: "" },

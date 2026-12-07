@@ -50,9 +50,12 @@ is applied to each message bundle as it loads, so merges keep working.
   frontend/assets/isotipo.svg           this fork's mark, replacing RomM's
   frontend/public/favicon*              the same mark at every icon size
   frontend/assets/logotipo.*            removed (RomM's wordmark)
-  docker/init_scripts/init              the [ROMulus] tag on startup logs
+  docker/s6-overlay/scripts/lib.sh      the [ROMulus] tag on service logs
+  docker/s6-overlay/s6-rc.d/romm-nginx/run
+                                        the [ROMulus] line a start prints
   docker/nginx/default.conf             the [ROMulus] tag on access logs
   docker/gunicorn/logging.conf          the [ROMulus] tag on error logs
+  frontend/vite.config.js               the name on an installed app's tile
   README.md, docs/UPSTREAM.md           identity, and how it survives a merge
 
 The software was already modified when it was forked; these are further
@@ -70,6 +73,10 @@ Dates
  2026-11-25  Branding: the fork's name, mark and links; container log tags.
  2026-11-29  Platform play: a manifest may start a platform, and the play
              marker on every platform surface counts plugin answers.
+ 2026-12-07  Merged upstream 5.5.1. The container is supervised by s6-overlay
+             upstream now, so the startup log tag moved into its service scripts;
+             the installable app manifest upstream generates carries the fork's
+             name.
 
 Upstream
 --------
