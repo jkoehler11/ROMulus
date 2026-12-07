@@ -1,13 +1,22 @@
 import { mount } from "@vue/test-utils";
+import { ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { platformFixture } from "@/utils/platform.fixtures";
 import PlatformHead from "./PlatformHead.vue";
 
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@/composables/useNavTitle", () => ({ useCollapsingTitle: vi.fn() }));
+// `providers` is the fork's answer list, which the play marker and the ribbon's
+// play entry both read; a mock without it mounts the head into a template that
+// asks for its length.
 vi.mock("@/composables/usePlatformPlayable", () => ({
   playTooltip: () => "",
-  usePlatformPlayable: () => ({ mode: null, emulator: null, streamLabel: "" }),
+  usePlatformPlayable: () => ({
+    mode: ref(null),
+    emulator: ref(null),
+    streamLabel: ref(null),
+    providers: ref([]),
+  }),
 }));
 
 function mountHead(description: string, tags: string[] = ["Console"]) {

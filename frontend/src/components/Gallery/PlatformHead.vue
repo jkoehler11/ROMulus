@@ -127,7 +127,7 @@ const iconSize = computed(() => (xs.value ? 116 : 148));
       </div>
     </template>
 
-    <template v-if="tags.length || description || playProviders.length" #tags>
+    <template v-if="tags.length || playProviders.length" #tags>
       <RChip
         v-if="playProviders.length"
         size="small"
