@@ -7,7 +7,7 @@
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { StorePluginSchema } from "@/__generated__";
-import { RBtn, RChip, RDialog, RIcon, RTextField } from "@/lib";
+import { RButton, RChip, RDialog, RIcon, RTextField } from "@/lib";
 
 const props = defineProps<{
   open: boolean;
@@ -125,9 +125,9 @@ function close(): void {
 
         <p v-if="problem" class="store__problem">
           {{ problem }}
-          <RBtn variant="text" size="small" @click="emit('refresh')">
+          <RButton variant="text" size="small" @click="emit('refresh')">
             {{ t("settings.plugins-store-retry") }}
-          </RBtn>
+          </RButton>
         </p>
 
         <p v-else-if="loading" class="store__empty" aria-busy="true">
@@ -169,7 +169,7 @@ function close(): void {
                 <RIcon icon="mdi-open-in-new" size="x-small" />
               </a>
               <span v-else />
-              <RBtn
+              <RButton
                 v-if="!isInstalled(entry.id)"
                 variant="flat"
                 color="primary"
@@ -178,7 +178,7 @@ function close(): void {
                 @click="emit('install', entry.id)"
               >
                 {{ t("settings.plugins-install") }}
-              </RBtn>
+              </RButton>
               <RChip v-else size="x-small" variant="text">
                 {{ t("settings.plugins-installed") }}
               </RChip>
@@ -189,9 +189,9 @@ function close(): void {
     </template>
 
     <template #footer>
-      <RBtn variant="text" @click="close">
+      <RButton variant="text" @click="close">
         {{ t("common.close") }}
-      </RBtn>
+      </RButton>
     </template>
   </RDialog>
 </template>

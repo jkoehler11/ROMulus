@@ -27,18 +27,28 @@ subreddit) have their own rules, and they apply when you are in them.
 > the pull request, along with how far it went (docs only, versus generated code).
 > An AI-written PR reply counts too. Trivial tab-completion does not.
 
-An example disclosure:
+**The most important rule: you must understand your code.** If you can't explain what your changes do and how they interact with the rest of the system without the help of AI tools, don't contribute to this project. Using AI to write code is fine; submitting agent-generated work you cannot explain is not. Upstream's [AI Usage Policy](AI_POLICY.md) states the same requirement for the RomM code this fork carries.
 
-> This PR was written primarily by Claude Code.
 
-Or, more precisely:
+## First-Time Contributors
 
-> I consulted ChatGPT to understand the codebase, but the solution was written by
-> hand.
+RomM uses a vouch system for first-time contributors:
 
-This is not a formality. A maintainer reads a disclosure to decide how much
-scrutiny a change needs, and an undisclosed one takes that decision away from
-them.
+This project uses a vouch system for first-time contributors:
+
+1. Open a [vouch request](https://github.com/jkoehler11/ROMulus/issues/new?template=vouch_request.yml) describing what you want to change, why, and your experience as a developer. We vouch for people who wrote software before AI coding tools existed. Follow the template, keep it short, and write it in your own words.
+2. A maintainer will comment `!vouch` if it's approved. That adds you to [`.github/VOUCHED.td`](.github/VOUCHED.td) through a pull request.
+3. Once that pull request is merged, you can open pull requests.
+
+Pull requests from authors who aren't vouched are closed automatically. Repository collaborators and bots don't need a vouch. This system exists because open source runs on trust. A disclosure is not a formality either: a maintainer reads one to decide how much scrutiny a change needs, and an undisclosed one takes that decision away from them.
+
+## Denouncement System
+
+If you repeatedly break the rules in this document or repeatedly submit low-quality work, you will be **denounced**. This adds your username to the public list in [`.github/VOUCHED.td`](.github/VOUCHED.td), and your future pull requests and issues on this project will be closed automatically.
+
+The list is public and uses the same format as other projects' vouch lists, so projects that trust our judgement can block you automatically too.
+
+Maintainers manage the list by commenting `!vouch [@user]`, `!unvouch [@user]` or `!denounce [@user] [reason]` on an issue or pull request. Without `@user`, the command applies to the author of that issue or pull request, so a bare word after the command is never read as a username. Each command is queued on a single open pull request, and it takes effect once that pull request is merged.
 
 ## Before you open a pull request
 

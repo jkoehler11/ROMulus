@@ -12,7 +12,7 @@ import PluginSettingField from "@/components/Settings/PluginSettingField.vue";
 import PluginStoreBrowse from "@/components/Settings/PluginStoreBrowse.vue";
 import PluginSlot from "@/components/shared/PluginSlot.vue";
 import { useConfirm } from "@/composables/useConfirm";
-import { RBtn, RCard, RChip, RDialog, RIcon, RTextField } from "@/lib";
+import { RButton, RCard, RChip, RDialog, RIcon, RTextField } from "@/lib";
 import storeAuth from "@/stores/auth";
 import { usePluginStore } from "@/stores/plugins";
 
@@ -283,14 +283,14 @@ onMounted(async () => {
         <h2 class="r-letter-heading">{{ t("settings.plugins") }}</h2>
         <p class="plugins-page__hint">{{ t("settings.plugins-hint") }}</p>
       </div>
-      <RBtn
+      <RButton
         v-if="mayManage"
         prepend-icon="mdi-plus"
         variant="outlined"
         @click="openAdd"
       >
         {{ t("settings.plugins-add") }}
-      </RBtn>
+      </RButton>
     </header>
 
     <RCard v-if="hasSettingsActions" class="plugins-detail">
@@ -333,7 +333,7 @@ onMounted(async () => {
         <div class="plugins-detail__head">
           <h3 class="plugins-detail__name">{{ selected.name }}</h3>
           <RChip size="x-small" variant="text">{{ selected.version }}</RChip>
-          <RBtn
+          <RButton
             v-if="mayManage"
             prepend-icon="mdi-refresh"
             variant="text"
@@ -342,7 +342,7 @@ onMounted(async () => {
             @click="checkForUpdate(selected.id)"
           >
             {{ t("settings.plugins-check-update") }}
-          </RBtn>
+          </RButton>
           <a
             v-if="selected.homepage"
             class="plugins-detail__link"
@@ -351,7 +351,7 @@ onMounted(async () => {
             rel="noopener noreferrer"
             >{{ t("settings.plugins-homepage") }}</a
           >
-          <RBtn
+          <RButton
             v-if="mayManage"
             prepend-icon="mdi-delete-outline"
             variant="text"
@@ -359,7 +359,7 @@ onMounted(async () => {
             @click="remove(selected.id, selected.name)"
           >
             {{ t("settings.plugins-remove") }}
-          </RBtn>
+          </RButton>
         </div>
 
         <p v-if="selected.description" class="plugins-detail__desc">
@@ -377,7 +377,7 @@ onMounted(async () => {
             <RChip size="small" variant="flat" color="primary">
               {{ t("settings.plugins-update-available") }}
             </RChip>
-            <RBtn
+            <RButton
               variant="flat"
               color="primary"
               size="small"
@@ -391,7 +391,7 @@ onMounted(async () => {
                   version: selectedUpdate.latest_version,
                 })
               }}
-            </RBtn>
+            </RButton>
           </template>
           <p v-else-if="selectedUpdate.note" class="plugins-update__note">
             {{ selectedUpdate.note }}
@@ -439,7 +439,7 @@ onMounted(async () => {
             <div class="plugins-form__actions">
               <p v-if="problem" class="plugins-form__problem">{{ problem }}</p>
               <p v-else-if="flash" class="plugins-form__flash">{{ flash }}</p>
-              <RBtn
+              <RButton
                 v-if="mayManage"
                 variant="flat"
                 color="primary"
@@ -447,7 +447,7 @@ onMounted(async () => {
                 @click="save"
               >
                 {{ t("settings.plugins-save") }}
-              </RBtn>
+              </RButton>
             </div>
           </div>
         </template>
@@ -464,7 +464,7 @@ onMounted(async () => {
       <template #content>
         <div class="plugins-add">
           <div class="plugins-add__tabs">
-            <RBtn
+            <RButton
               :variant="tab === 'store' ? 'flat' : 'text'"
               size="small"
               prepend-icon="mdi-storefront-outline"
@@ -474,29 +474,29 @@ onMounted(async () => {
               "
             >
               {{ t("settings.plugins-add-store") }}
-            </RBtn>
-            <RBtn
+            </RButton>
+            <RButton
               :variant="tab === 'manual' ? 'flat' : 'text'"
               size="small"
               prepend-icon="mdi-link"
               @click="tab = 'manual'"
             >
               {{ t("settings.plugins-add-manual") }}
-            </RBtn>
+            </RButton>
           </div>
 
           <template v-if="tab === 'store'">
             <p class="plugins-page__hint">
               {{ t("settings.plugins-add-store-hint") }}
             </p>
-            <RBtn
+            <RButton
               variant="outlined"
               size="small"
               prepend-icon="mdi-storefront-outline"
               @click="openBrowse()"
             >
               {{ t("settings.plugins-store-browse") }}
-            </RBtn>
+            </RButton>
             <p v-if="storeProblem" class="plugins-form__problem">
               {{ storeProblem }}
             </p>
@@ -519,7 +519,7 @@ onMounted(async () => {
                     {{ t("settings.plugins-author", { author: entry.author }) }}
                   </p>
                 </div>
-                <RBtn
+                <RButton
                   v-if="!installed(entry.id)"
                   variant="flat"
                   color="primary"
@@ -528,7 +528,7 @@ onMounted(async () => {
                   @click="addFromStore(entry.id)"
                 >
                   {{ t("settings.plugins-install") }}
-                </RBtn>
+                </RButton>
                 <RChip v-else size="x-small" variant="text">
                   {{ t("settings.plugins-installed") }}
                 </RChip>
@@ -562,14 +562,14 @@ onMounted(async () => {
               {{ addProblem }}
             </p>
             <div class="plugins-add__actions">
-              <RBtn
+              <RButton
                 variant="flat"
                 color="primary"
                 :disabled="busy"
                 @click="addManual"
               >
                 {{ t("settings.plugins-add") }}
-              </RBtn>
+              </RButton>
             </div>
           </template>
         </div>

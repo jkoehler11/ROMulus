@@ -15,7 +15,7 @@ vi.mock("@/lib", () => ({
     },
     template: `<span class="chip"><slot /></span>`,
   },
-  RBtn: {
+  RButton: {
     props: {
       variant: { type: String, default: "" },
       color: { type: String, default: "" },
