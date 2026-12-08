@@ -77,6 +77,11 @@ Dates
              upstream now, so the startup log tag moved into its service scripts;
              the installable app manifest upstream generates carries the fork's
              name.
+ 2026-12-08  Merged upstream 5.5.2. Upstream serves its code of conduct and
+             security policy from rommapp/.github and its agent skill docs from
+             rommapp/agent-skills; a fork under another owner inherits neither,
+             so CODE_OF_CONDUCT.md and SECURITY.md stay at the root here and
+             CONTRIBUTING.md links the local copy.
 
 Upstream
 --------
