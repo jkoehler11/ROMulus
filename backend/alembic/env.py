@@ -12,6 +12,7 @@ from models.base import BaseModel
 from models.collection import VirtualCollection
 from models.rom import RomMetadata, SiblingRom
 from utils import PRODUCT_NAME
+from utils import alembic_mysql  # noqa: F401  registers the MySQL Server DDL
 from utils.database import (
     AUTOGENERATE_EXEMPT_INDEX_NAMES,
     alembic_command_runs_revisions,

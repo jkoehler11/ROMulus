@@ -318,6 +318,7 @@ export type { SSAgeRating } from './models/SSAgeRating';
 export type { SSPhysicalDisc } from './models/SSPhysicalDisc';
 export type { StateSchema } from './models/StateSchema';
 export type { StatsReturn } from './models/StatsReturn';
+export type { SteamAchievement } from './models/SteamAchievement';
 export type { SteamPlatforms } from './models/SteamPlatforms';
 export type { StorePluginSchema } from './models/StorePluginSchema';
 export type { StreamingConfigSchema } from './models/StreamingConfigSchema';
